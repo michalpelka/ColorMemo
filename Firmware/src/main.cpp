@@ -323,26 +323,32 @@ void WinAnim() {
     SetTile(1, 2, w);
   });
 
-  // Phase 2: sparkles / fireworks with a fanfare
-  static uint8_t level[ROWS * COLS];
+  // Phase 2: gentle sparkles with a fanfare. Each tile fades in and out
+  // smoothly (no instant flashes), and only a few ignite per second.
+  static uint8_t age[ROWS * COLS];     // 255 = idle
   static uint16_t hue[ROWS * COLS];
-  memset(level, 0, sizeof(level));
+  memset(age, 255, sizeof(age));
   static const Note fanfare[] = {
     {784,110},{784,110},{784,110},{1047,380},{0,60},{880,130},{1047,550},
   };
   PlayWithAnimation(fanfare, sizeof(fanfare)/sizeof(fanfare[0]), [](unsigned long) {
-    for (uint8_t i = 0; i < 2; i++) {  // ignite a couple of random tiles per frame
-      if (random(3) == 0) {
-        const uint8_t k = random(ROWS * COLS);
-        level[k] = 255;
+    if (random(10) == 0) {             // ~5 new sparkles per second
+      const uint8_t k = random(ROWS * COLS);
+      if (age[k] == 255) {
+        age[k] = 0;
         hue[k] = random(65536);
       }
     }
     for (uint8_t r = 0; r < ROWS; r++)
       for (uint8_t c = 0; c < COLS; c++) {
         const uint8_t k = r * COLS + c;
-        SetTile(r, c, Rainbow(hue[k], level[k]));
-        level[k] = level[k] > 25 ? level[k] - 25 : 0;
+        uint8_t v = 0;
+        if (age[k] != 255) {
+          // ~0.3 s fade in, ~0.6 s fade out, peak 200
+          v = age[k] < 16 ? age[k] * 12 : (age[k] < 48 ? 192 - (age[k] - 16) * 6 : 0);
+          age[k] = age[k] < 48 ? age[k] + 1 : 255;
+        }
+        SetTile(r, c, Rainbow(hue[k], v));
       }
   });
 
@@ -356,20 +362,29 @@ void WinAnim() {
         SetTile(r, c, Rainbow(t * 50 + (r + c) * 9000));
   });
 
-  // Phase 4: white strobe, then rainbow fade-out
-  static const Note strobe[] = {
-    {2093,80},{0,80},{2093,80},{0,80},{2093,80},{0,80},
+  // Phase 4: one slow, smooth swell in the game colors, then a gradual fade-out.
+  // No strobing: brightness changes gradually (well under 3 changes per second).
+  static const Note finale[] = {
+    {1047,300},{1319,300},{1568,300},{2093,700},
   };
-  PlayWithAnimation(strobe, sizeof(strobe)/sizeof(strobe[0]), [](unsigned long t) {
-    FillTiles(((t / 80) % 2 == 0) ? strip.Color(255, 255, 255) : 0);
-  });
-  tone(BUZZER_PIN, 1047, 120);
-  for (int v = 255; v >= 0; v -= 5) {
+  PlayWithAnimation(finale, sizeof(finale)/sizeof(finale[0]), [](unsigned long t) {
+    // sine swell 80 -> 220 -> 160 over 1.6 s
+    const float x = t / 1600.0f;
+    const uint8_t v = 80 + (uint8_t)(140.0f * sinf(x * PI * 0.8f));
     for (uint8_t r = 0; r < ROWS; r++)
-      for (uint8_t c = 0; c < COLS; c++)
-        SetTile(r, c, Rainbow((r * COLS + c) * 5461 + v * 100, v));
+      for (uint8_t c = 0; c < COLS; c++) {
+        const uint8_t *col = COLORS[ColorToGuess[r][c]];
+        SetTile(r, c, strip.gamma32(strip.Color(col[0] * v / 255, col[1] * v / 255, col[2] * v / 255)));
+      }
+  });
+  for (int v = 160; v >= 0; v -= 2) {  // ~1.4 s fade-out
+    for (uint8_t r = 0; r < ROWS; r++)
+      for (uint8_t c = 0; c < COLS; c++) {
+        const uint8_t *col = COLORS[ColorToGuess[r][c]];
+        SetTile(r, c, strip.gamma32(strip.Color(col[0] * v / 255, col[1] * v / 255, col[2] * v / 255)));
+      }
     strip.show();
-    delay(15);
+    delay(17);
   }
 
   ClearDisplay();
