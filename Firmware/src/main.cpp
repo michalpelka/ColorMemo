@@ -53,6 +53,12 @@ const uint8_t* COLORS[ColorCount] = {RED, GREEN, BLUE, PURPLE, YELLOW, WHITE};
 
 const unsigned int TONES[ColorCount] = {261, 329, 392, 523, 659, 784}; // C4, E4, G4, C5, E5, G5, C6
 
+// Starting hint timing (total ~5 s: 12 tiles * HINT_STEP_MS + HINT_HOLD_MS)
+const unsigned long HINT_STEP_MS = 300;   // delay between revealing consecutive tiles
+const unsigned long HINT_HOLD_MS = 1500;  // time the full board stays visible before hiding
+// Time a mismatched pair stays visible after the error sound
+const unsigned long MISMATCH_HOLD_MS = 500;
+
 struct Pixel{
   uint8_t m_buttonStateRaw = LOW;
   uint8_t const * m_color = nullptr;
@@ -113,52 +119,7 @@ void ClearDisplay() {
   }
   renderPixelState();
 }
-void setup() {
-  // Serial.begin(9600);
-  // Serial.println();
-  // Serial.println("Memory Info:");
-
-  // Serial.printf("Free Sketch space: %d\n", ESP.getFreeSketchSpace());
-  // Serial.printf("CPU Frequency: %d MHz\n", ESP.getCpuFreqMHz());
-  // Serial.printf("Chip ID: %06X\n", ESP.getChipId());
-  // Serial.printf("Flash Chip ID: %06X\n", ESP.getFlashChipId());
-
-  // setup buzzer pin
-  pinMode(BUZZER_PIN, OUTPUT);
-  digitalWrite(BUZZER_PIN, LOW);
-
-  
-  //setup cols pins to digital input with pull-down resistors
-  for (uint8_t c = 0; c < COLS; c++) {
-    pinMode(colPins[c], INPUT_PULLUP);
-  }
-  // setup rows pins to output
-  for (uint8_t r = 0; r < ROWS; r++) {
-    pinMode(RowPins[r], OUTPUT);
-    digitalWrite(RowPins[r], HIGH); // set all rows to HIGH (not active)
-  }
-
-  strip.begin();
-  strip.setBrightness(180);
-  strip.show();
-
-  pixels[0][0].m_color = RED;
-  pixels[0][1].m_color = RED;
-  pixels[0][2].m_color = RED;
-  pixels[0][3].m_color = RED;
-
-  pixels[1][0].m_color = GREEN;
-  pixels[1][1].m_color = GREEN;
-  pixels[1][2].m_color = GREEN;
-  pixels[1][3].m_color = GREEN;
-
-  pixels[2][0].m_color = BLUE;
-  pixels[2][1].m_color = BLUE;
-  pixels[2][2].m_color = BLUE;
-  pixels[2][3].m_color = BLUE;
-
-  renderPixelState();
-
+void StartNewGame() {
   // clear all pixels
   for (uint8_t r = 0; r < ROWS; r++) {
     for (uint8_t c = 0; c < COLS; c++) {
@@ -166,11 +127,11 @@ void setup() {
       pixels[r][c].m_buttonStateRaw = LOW;
     }
   }
-  // Init game
+  renderPixelState();
+
   // randomize seed
   int seed = randomSeed();
   randomSeed(seed);
-  
 
   uint8_t colorIndexes [2*ColorCount];
   for (uint8_t i = 0; i < 2*ColorCount; i++) {
@@ -186,18 +147,39 @@ void setup() {
     }
   }
 
+  // starting hint: reveal tiles one by one, hold, then hide
   for (uint8_t r = 0; r < ROWS; r++) {
     for (uint8_t c = 0; c < COLS; c++) {
         pixels[r][c].m_color = COLORS[ColorToGuess[r][c]];
         tone(BUZZER_PIN, TONES[ColorToGuess[r][c]], 150);
         renderPixelState();
-        delay(100);
+        delay(HINT_STEP_MS);
     }
   }
-  delay(500);
+  delay(HINT_HOLD_MS);
   ClearDisplay();
+}
 
+void setup() {
+  // setup buzzer pin
+  pinMode(BUZZER_PIN, OUTPUT);
+  digitalWrite(BUZZER_PIN, LOW);
 
+  //setup cols pins to digital input with pull-up resistors
+  for (uint8_t c = 0; c < COLS; c++) {
+    pinMode(colPins[c], INPUT_PULLUP);
+  }
+  // setup rows pins to output
+  for (uint8_t r = 0; r < ROWS; r++) {
+    pinMode(RowPins[r], OUTPUT);
+    digitalWrite(RowPins[r], HIGH); // set all rows to HIGH (not active)
+  }
+
+  strip.begin();
+  strip.setBrightness(180);
+  strip.show();
+
+  StartNewGame();
 }
 
 struct RowCol {
@@ -226,96 +208,171 @@ Pixel& getPixel(const RowCol &rc) {
 }
 
 
-const unsigned int animationWinSteps [12][ROWS][COLS] = {
-  {
-    {1, 0, 0, 0},
-    {0, 0, 0, 0},
-    {0, 0, 0, 0}
-  },
-  {
-    {1, 1, 0, 0},
-    {0, 0, 0, 0},
-    {0, 0, 0, 0}
-  },
-  {
-    {1, 1, 1, 0},
-    {0, 0, 0, 0},
-    {0, 0, 0, 0}
-  },
-   {
-    {1, 1, 1, 1},
-    {0, 0, 0, 0},
-    {0, 0, 0, 0}
-  },
-   {
-    {1, 1, 1, 1},
-    {1, 0, 0, 0},
-    {0, 0, 0, 0}
-   },
-   {
-    {1, 1, 1, 1},
-    {1, 1, 0, 0},
-    {0, 0, 0, 0}
-   },
-   {
-    {1, 1, 1, 1},
-    {1, 1, 1, 0},
-    {0, 0, 0, 0}
-   },
-   {
-    {1, 1, 1, 1},
-    {1, 1, 1, 1},
-    {0, 0, 0, 0}
-   },
-   {
-    {1, 1, 1, 1},
-    {1, 1, 1, 1},
-    {1, 0, 0, 0}
-   },
-   {
-    {1, 1, 1, 1},
-    {1, 1, 1, 1},
-    {1, 1 ,0 ,0}
-   },
-   {
-    {1 ,1 ,1 ,1},
-    {1 ,1 ,1 ,1},
-    {1 ,1 ,1 ,0}
-   },
-   {
-    {1 ,1 ,1 ,1},
-    {1 ,1 ,1 ,1},
-    {1 ,1 ,1 ,1}
-   }
+// ---------------------------------------------------------------------------
+// Sounds & animations
+// ---------------------------------------------------------------------------
+
+struct Note {
+  uint16_t freq;  // Hz, 0 = rest
+  uint16_t ms;
 };
 
-void DisplayStep(const unsigned int step[ROWS][COLS]) {
-  for (uint8_t r = 0; r < ROWS; r++) {
-    for (uint8_t c = 0; c < COLS; c++) {
-      if (step[r][c] == 1) {
-        pixels[r][c].m_color = COLORS[ColorToGuess[r][c]];
-      } else {
-        pixels[r][c].m_color = nullptr;
+// Plays a melody (tone() is non-blocking) while calling frame(t) every ~15 ms,
+// where t is milliseconds since the melody started. frame() draws into the strip.
+template <typename FrameFn>
+void PlayWithAnimation(const Note *notes, size_t n, FrameFn frame) {
+  const unsigned long start = millis();
+  for (size_t i = 0; i < n; i++) {
+    const unsigned long noteStart = millis();
+    if (notes[i].freq) tone(BUZZER_PIN, notes[i].freq); else noTone(BUZZER_PIN);
+    bool released = false;
+    while (millis() - noteStart < notes[i].ms) {
+      // short gap at the end of each note so repeated notes are distinct
+      if (!released && millis() - noteStart + 20 >= notes[i].ms) {
+        noTone(BUZZER_PIN);
+        released = true;
       }
+      frame(millis() - start);
+      strip.show();
+      delay(15);
     }
   }
-  renderPixelState();
+  noTone(BUZZER_PIN);
 }
 
-void WinAnim(){
-  ClearDisplay(); 
-  // play melody
+void SetTile(uint8_t r, uint8_t c, uint32_t color) {
+  strip.setPixelColor(PixelToLedIndxMap[r][c], color);
+}
 
-  const unsigned int melody[12] = {523, 659, 784, 1046, 784, 659, 523, 392, 523, 659, 784, 1046}; // C5 E5 G5 C6 G5 E5 C5 G4 C5 E5 G5 C6
-  const unsigned int noteDurations[12] = {150, 150, 150, 300, 150, 150, 300, 150, 150, 150, 150, 300};
+void FillTiles(uint32_t color) {
+  for (uint8_t r = 0; r < ROWS; r++)
+    for (uint8_t c = 0; c < COLS; c++)
+      SetTile(r, c, color);
+}
 
-  for (uint8_t i = 0; i < 12; i++) {
-    DisplayStep(animationWinSteps[i]);
-    BlockingTone(BUZZER_PIN, melody[i], noteDurations[i]);
+uint32_t Rainbow(uint16_t hue, uint8_t val = 255) {
+  return strip.gamma32(strip.ColorHSV(hue, 255, val));
+}
+
+// Very short "correct pair" chime: two quick rising notes (~150 ms).
+void MatchSound() {
+  renderPixelState();
+  tone(BUZZER_PIN, 1568);  // G6
+  delay(55);
+  tone(BUZZER_PIN, 2093);  // C7
+  delay(95);
+  noTone(BUZZER_PIN);
+}
+
+// Really unpleasant "wrong pair" sound (~1 s): crunchy static burst,
+// two clashing semitone honks, then a jittery downward growl.
+void ErrorSound() {
+  renderPixelState();  // make sure the second pick is visible
+
+  // 1) static crunch: random low pitches flicked every 3 ms
+  for (uint8_t i = 0; i < 50; i++) {
+    tone(BUZZER_PIN, (unsigned int)random(70, 400));
+    delay(3);
   }
-  ClearDisplay();
-  setup();
 
+  // 2) two dissonant honks: rapid flip between pitches a semitone apart
+  for (uint8_t i = 0; i < 40; i++) {      // ~200 ms, Bb3 vs B3
+    tone(BUZZER_PIN, (i % 2) ? 233 : 247);
+    delay(5);
+  }
+  noTone(BUZZER_PIN);
+  delay(40);
+  for (uint8_t i = 0; i < 60; i++) {      // ~300 ms, F#3 vs G3
+    tone(BUZZER_PIN, (i % 2) ? 185 : 196);
+    delay(5);
+  }
+
+  // 3) sagging growl with jitter, ending in a low rattle
+  for (int f = 170; f >= 55; f -= 3) {
+    tone(BUZZER_PIN, (unsigned int)(f + random(-15, 16)));
+    delay(8);
+  }
+  noTone(BUZZER_PIN);
+}
+
+// Perimeter of the 3x4 grid, clockwise from top-left
+const uint8_t PERIM_LEN = 10;
+const uint8_t PERIM[PERIM_LEN][2] = {
+  {0,0},{0,1},{0,2},{0,3},{1,3},{2,3},{2,2},{2,1},{2,0},{1,0}
+};
+
+void WinAnim() {
+  ClearDisplay();
+
+  // Phase 1: rainbow comet racing around the edge, rising arpeggios
+  static const Note arp[] = {
+    {523,90},{659,90},{784,90},{1047,90},{1319,90},{1568,90},{2093,90},   // C major up
+    {587,90},{740,90},{880,90},{1175,90},{1480,90},{1760,90},{2349,90},   // D major up
+  };
+  PlayWithAnimation(arp, sizeof(arp)/sizeof(arp[0]), [](unsigned long t) {
+    strip.clear();
+    const uint8_t head = (t / 55) % PERIM_LEN;
+    for (uint8_t k = 0; k < 4; k++) {  // head + fading tail
+      const uint8_t p = (head + PERIM_LEN - k) % PERIM_LEN;
+      SetTile(PERIM[p][0], PERIM[p][1], Rainbow(t * 60 + k * 3000, 255 >> k));
+    }
+    // center tiles pulse white, getting brighter
+    const uint8_t v = (t * 255) / 1300;
+    const uint32_t w = strip.gamma32(strip.Color(v, v, v));
+    SetTile(1, 1, w);
+    SetTile(1, 2, w);
+  });
+
+  // Phase 2: sparkles / fireworks with a fanfare
+  static uint8_t level[ROWS * COLS];
+  static uint16_t hue[ROWS * COLS];
+  memset(level, 0, sizeof(level));
+  static const Note fanfare[] = {
+    {784,110},{784,110},{784,110},{1047,380},{0,60},{880,130},{1047,550},
+  };
+  PlayWithAnimation(fanfare, sizeof(fanfare)/sizeof(fanfare[0]), [](unsigned long) {
+    for (uint8_t i = 0; i < 2; i++) {  // ignite a couple of random tiles per frame
+      if (random(3) == 0) {
+        const uint8_t k = random(ROWS * COLS);
+        level[k] = 255;
+        hue[k] = random(65536);
+      }
+    }
+    for (uint8_t r = 0; r < ROWS; r++)
+      for (uint8_t c = 0; c < COLS; c++) {
+        const uint8_t k = r * COLS + c;
+        SetTile(r, c, Rainbow(hue[k], level[k]));
+        level[k] = level[k] > 25 ? level[k] - 25 : 0;
+      }
+  });
+
+  // Phase 3: diagonal rainbow wave sweeping across the board
+  static const Note wave[] = {
+    {1319,150},{1175,150},{1047,150},{1175,150},{1319,150},{1568,150},{1319,150},{1568,150},{2093,600},
+  };
+  PlayWithAnimation(wave, sizeof(wave)/sizeof(wave[0]), [](unsigned long t) {
+    for (uint8_t r = 0; r < ROWS; r++)
+      for (uint8_t c = 0; c < COLS; c++)
+        SetTile(r, c, Rainbow(t * 50 + (r + c) * 9000));
+  });
+
+  // Phase 4: white strobe, then rainbow fade-out
+  static const Note strobe[] = {
+    {2093,80},{0,80},{2093,80},{0,80},{2093,80},{0,80},
+  };
+  PlayWithAnimation(strobe, sizeof(strobe)/sizeof(strobe[0]), [](unsigned long t) {
+    FillTiles(((t / 80) % 2 == 0) ? strip.Color(255, 255, 255) : 0);
+  });
+  tone(BUZZER_PIN, 1047, 120);
+  for (int v = 255; v >= 0; v -= 5) {
+    for (uint8_t r = 0; r < ROWS; r++)
+      for (uint8_t c = 0; c < COLS; c++)
+        SetTile(r, c, Rainbow((r * COLS + c) * 5461 + v * 100, v));
+    strip.show();
+    delay(15);
+  }
+
+  ClearDisplay();
 }
 
 void OnButtonPress(uint8_t row, uint8_t col) {
@@ -350,18 +407,20 @@ void OnButtonPress(uint8_t row, uint8_t col) {
     if (ColorToGuess[firstPick.row][firstPick.col] == ColorToGuess[secondPick.row][secondPick.col]) {
   
       // match, leave revealed
+      MatchSound();
       firstPick.reset();
       secondPick.reset();
       if (std::all_of(&pixels[0][0], &pixels[0][0] + ROWS*COLS, [](const Pixel &p){ return p.m_color != nullptr; })) {
         // all pixels revealed, win
         WinAnim();
-        WinAnim();
-        WinAnim();
+        StartNewGame();
+        return;
       }
   
     } else {
-      // no match, hide after delay
-      delay(1000);
+      // no match: error sound, then hide
+      ErrorSound();
+      delay(MISMATCH_HOLD_MS);
       getPixel(firstPick).m_color = nullptr;
       getPixel(secondPick).m_color = nullptr;
       firstPick.reset();
