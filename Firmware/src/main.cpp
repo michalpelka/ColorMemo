@@ -53,9 +53,9 @@ const uint8_t* COLORS[ColorCount] = {RED, GREEN, BLUE, PURPLE, YELLOW, WHITE};
 
 const unsigned int TONES[ColorCount] = {261, 329, 392, 523, 659, 784}; // C4, E4, G4, C5, E5, G5, C6
 
-// Starting hint timing (total ~5 s: 12 tiles * HINT_STEP_MS + HINT_HOLD_MS)
-const unsigned long HINT_STEP_MS = 300;   // delay between revealing consecutive tiles
-const unsigned long HINT_HOLD_MS = 1500;  // time the full board stays visible before hiding
+// Starting hint timing (total ~8 s: 12 tiles * HINT_STEP_MS + HINT_HOLD_MS)
+const unsigned long HINT_STEP_MS = 400;   // delay between revealing consecutive tiles
+const unsigned long HINT_HOLD_MS = 3000;  // time the full board stays visible before hiding
 // Time a mismatched pair stays visible after the error sound
 const unsigned long MISMATCH_HOLD_MS = 500;
 
@@ -316,9 +316,10 @@ void WinAnim() {
       const uint8_t p = (head + PERIM_LEN - k) % PERIM_LEN;
       SetTile(PERIM[p][0], PERIM[p][1], Rainbow(t * 60 + k * 3000, 255 >> k));
     }
-    // center tiles pulse white, getting brighter
-    const uint8_t v = (t * 255) / 1300;
-    const uint32_t w = strip.gamma32(strip.Color(v, v, v));
+    // center tiles: slow rainbow glow that swells up and back down
+    // (no white, no hard cut at the end of the phase)
+    const uint8_t v = (uint8_t)(160.0f * sinf(PI * min(t, 1260UL) / 1260.0f));
+    const uint32_t w = Rainbow(t * 20 + 32768, v);
     SetTile(1, 1, w);
     SetTile(1, 2, w);
   });
